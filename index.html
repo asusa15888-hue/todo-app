@@ -6,245 +6,507 @@
 <title>ToDoリスト</title>
 <style>
   :root {
-    --bg: #f4f5f7;
-    --card: #ffffff;
+    --bg: #ffffff;
     --text: #1f2328;
     --muted: #6b7280;
     --line: #e5e7eb;
     --accent: #2563eb;
-    --danger: #dc2626;
+    --soft: #eff4ff;
+    --on-accent: #ffffff;
+    --warn: #a15c00;
+    --danger: #c62828;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #16181d;
-      --card: #20232a;
+      --bg: #17191d;
       --text: #e8eaed;
       --muted: #9aa0a8;
-      --line: #343841;
-      --accent: #60a5fa;
-      --danger: #f87171;
+      --line: #30343c;
+      --accent: #7ab0ff;
+      --soft: #212c40;
+      --on-accent: #0b1730;
+      --warn: #ffbd66;
+      --danger: #ff8a80;
       color-scheme: dark;
     }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0;
-    padding: 32px 16px;
+    padding: 20px 16px 40px;
     background: var(--bg);
     color: var(--text);
     font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+    line-height: 1.4;
   }
-  main {
-    max-width: 520px;
-    margin: 0 auto;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 24px;
-  }
-  h1 { margin: 0 0 16px; font-size: 1.5rem; }
+  main { max-width: 560px; margin: 0 auto; }
   button, input { font: inherit; color: inherit; }
   button { cursor: pointer; }
   button:disabled { cursor: default; opacity: .4; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  .add { display: flex; gap: 8px; }
-  .add input, .edit {
-    flex: 1;
-    min-width: 0;
-    padding: 8px 12px;
-    background: transparent;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-  .add button {
-    padding: 8px 16px;
-    border: 0;
-    border-radius: 8px;
-    background: var(--accent);
-    color: var(--card);
-    font-weight: 600;
-  }
+  header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  h1 { margin: 0; font-size: 1.35rem; }
+  .summary { flex: 1; color: var(--muted); font-size: .875rem; }
 
-  .filters { display: flex; gap: 4px; margin: 16px 0 8px; }
-  .filters button {
-    padding: 4px 12px;
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 999px;
-    color: var(--muted);
-  }
-  .filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .btn { padding: 5px 12px; background: transparent; border: 1px solid var(--line); border-radius: 8px; font-size: .875rem; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 
+  .add, .editing form { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  .field { min-width: 0; padding: 7px 10px; background: transparent; border: 1px solid var(--line); border-radius: 8px; }
+  .text-field { flex: 1 1 60%; }
+  .small { flex: 1 1 130px; font-size: .875rem; color: var(--muted); }
+
+  .filters { display: flex; gap: 2px; margin: 14px 0 2px; }
+  .filters button { padding: 3px 12px; background: transparent; border: 0; border-radius: 999px; color: var(--muted); font-size: .875rem; }
+  .filters button[aria-pressed="true"] { background: var(--soft); color: var(--accent); font-weight: 600; }
+
+  h2 { margin: 14px 0 0; padding-bottom: 2px; border-bottom: 2px solid var(--line); font-size: .8rem; color: var(--muted); }
+  h2.overdue { color: var(--danger); border-color: var(--danger); }
   ul { list-style: none; margin: 0; padding: 0; }
-  li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
-  }
+  li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 0; border-bottom: 1px solid var(--line); }
   li input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
-  .title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .title { flex: 1; min-width: 0; padding: 0; border: 0; background: none; text-align: left; overflow-wrap: anywhere; }
   li.done .title { color: var(--muted); text-decoration: line-through; }
-  .action { flex: none; background: transparent; border: 0; padding: 4px 6px; color: var(--muted); }
-  .action:hover { color: var(--accent); }
-  .action.delete:hover { color: var(--danger); }
+  .doing { flex: none; padding: 0 6px; background: var(--soft); color: var(--accent); border-radius: 4px; font-size: .75rem; }
+  .due { flex: none; color: var(--muted); font-size: .8rem; text-align: right; }
+  .due.today { color: var(--warn); font-weight: 600; }
+  .due.overdue { color: var(--danger); font-weight: 600; }
+  .delete { flex: none; padding: 2px 6px; background: transparent; border: 0; color: var(--muted); font-size: 1.1rem; line-height: 1; }
+  .delete:hover { color: var(--danger); }
+  .check-label { display: flex; align-items: center; gap: 4px; margin-right: auto; font-size: .875rem; }
 
-  .empty { text-align: center; color: var(--muted); padding: 24px 0; }
-  footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 12px;
-    color: var(--muted);
-    font-size: .875rem;
+  .empty { text-align: center; color: var(--muted); padding: 28px 0; margin: 0; }
+
+  .cal-head { display: flex; align-items: center; gap: 6px; margin: 14px 0 8px; }
+  .cal-head strong { flex: 1; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+  .grid span { font-size: .75rem; color: var(--muted); }
+  .day { min-width: 0; height: 42px; padding: 2px 0; background: transparent; border: 1px solid transparent; border-radius: 8px; line-height: 1.1; }
+  .day.is-today { border-color: var(--accent); font-weight: 700; }
+  .day[aria-pressed="true"] { background: var(--soft); }
+  .dots { display: block; height: 12px; font-size: .55rem; color: var(--accent); }
+
+  details { margin-top: 24px; color: var(--muted); font-size: .875rem; }
+  summary { cursor: pointer; }
+  .menu { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+    width: max-content; max-width: calc(100% - 32px);
+    background: var(--text); color: var(--bg);
+    padding: 10px 16px; border-radius: 10px; z-index: 20;
   }
-  footer button { background: transparent; border: 0; color: var(--muted); }
-  footer button:not(:disabled):hover { color: var(--danger); }
+  .confetti { position: fixed; top: -12px; width: 8px; height: 14px; pointer-events: none; z-index: 25; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
 </style>
 </head>
 <body>
 <main>
-  <h1>ToDoリスト</h1>
+  <header>
+    <h1>ToDo</h1>
+    <span class="summary" id="summary"></span>
+    <button type="button" class="btn" id="viewToggle"></button>
+  </header>
 
   <form class="add" id="form">
-    <input id="input" type="text" placeholder="やることを入力" aria-label="やること" maxlength="200" autocomplete="off">
-    <button type="submit">追加</button>
+    <input class="field text-field" id="input" type="text" placeholder="やることを入力" aria-label="やること" maxlength="200" autocomplete="off">
+    <button type="submit" class="btn primary">追加</button>
+    <input class="field small" id="due" type="date" aria-label="期限の日付（なくてもOK）">
+    <input class="field small" id="time" type="time" aria-label="期限の時刻（なくてもOK）">
   </form>
 
-  <div class="filters" id="filters">
-    <button type="button" data-filter="all" aria-pressed="true">すべて</button>
-    <button type="button" data-filter="active" aria-pressed="false">未完了</button>
-    <button type="button" data-filter="done" aria-pressed="false">完了</button>
-  </div>
+  <section id="listView">
+    <div class="filters" id="filters">
+      <button type="button" data-filter="all" aria-pressed="true">すべて</button>
+      <button type="button" data-filter="active" aria-pressed="false">未完了</button>
+      <button type="button" data-filter="done" aria-pressed="false">完了</button>
+    </div>
+    <div id="groups"></div>
+    <p class="empty" id="empty"></p>
+  </section>
 
-  <ul id="list"></ul>
-  <p class="empty" id="empty"></p>
+  <section id="calendarView" hidden>
+    <div class="cal-head">
+      <button type="button" class="btn" id="prev" aria-label="前の月">‹</button>
+      <strong id="month"></strong>
+      <button type="button" class="btn" id="thisMonth">今日</button>
+      <button type="button" class="btn" id="next" aria-label="次の月">›</button>
+    </div>
+    <div class="grid" id="grid"></div>
+    <h2 id="dayLabel"></h2>
+    <ul id="dayList"></ul>
+    <p class="empty" id="dayEmpty">この日の予定はありません</p>
+    <div class="menu"><button type="button" class="btn" id="addOnDay">この日に予定を足す</button></div>
+  </section>
 
-  <footer>
-    <span id="count"></span>
-    <button type="button" id="clear">完了したものを削除</button>
-  </footer>
+  <details>
+    <summary>メニュー</summary>
+    <div class="menu">
+      <button type="button" class="btn" id="clear">完了したものを削除</button>
+      <button type="button" class="btn" id="notify"></button>
+      <button type="button" class="btn" id="export">書き出す</button>
+      <button type="button" class="btn" id="import">読み込む</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+    </div>
+    <p>通知はアプリを開いている間だけ届きます。データはこのブラウザに保存されます。</p>
+  </details>
 </main>
+
+<div class="toast" id="toast" role="status" hidden></div>
 
 <script>
   const STORAGE_KEY = 'todo-app.items';
+  const NOTIFY_KEY = 'todo-app.notify';
+  const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
   const $ = (id) => document.getElementById(id);
+
+  // ---- 日付 ----
+  const pad = (n) => String(n).padStart(2, '0');
+  const dateKey = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const todayKey = () => dateKey(new Date());
+  const parseDate = (key) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  };
+  const daysUntil = (key) => Math.round((parseDate(key) - parseDate(todayKey())) / 86400000);
+  const formatDate = (key) => {
+    const d = parseDate(key);
+    return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEK[d.getDay()] + ')';
+  };
+
+  // ---- 保存 ----
+  function read(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function write(key, value) {
+    try { localStorage.setItem(key, value); return true; } catch { return false; }
+  }
+
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+  // 古い形式や読み込んだデータを、今の形にそろえる
+  function normalize(data) {
+    if (!Array.isArray(data)) return [];
+    return data
+      .filter((t) => t && typeof t.title === 'string' && t.title.trim())
+      .map((t) => {
+        const due = /^\d{4}-\d{2}-\d{2}$/.test(t.due) ? t.due : '';
+        return {
+          id: typeof t.id === 'string' ? t.id : newId(),
+          title: t.title.slice(0, 200),
+          done: t.done === true,
+          doing: t.doing === true && t.done !== true,
+          due,
+          time: due && /^\d{2}:\d{2}$/.test(t.time) ? t.time : '',
+          notified: t.notified === true,
+        };
+      });
+  }
+
+  function load() {
+    try { return normalize(JSON.parse(read(STORAGE_KEY))); } catch { return []; }
+  }
 
   let todos = load();
   let filter = 'all';
-
-  function load() {
-    try {
-      const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      return Array.isArray(data) ? data : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function save() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
-    } catch {
-      alert('保存できませんでした。ブラウザの設定を確認してください。');
-    }
-  }
+  let view = 'list';
+  let editingId = null;
+  let selectedDay = todayKey();
+  let shownMonth = parseDate(selectedDay);
+  let warned = false;
 
   function commit() {
-    save();
+    if (!write(STORAGE_KEY, JSON.stringify(todos)) && !warned) {
+      warned = true;
+      toast('このブラウザでは保存できません。閉じると内容が消えます。');
+    }
     render();
   }
 
-  function el(tag, props) {
-    return Object.assign(document.createElement(tag), props);
+  let toastTimer;
+  function toast(text) {
+    $('toast').textContent = text;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 5000);
+  }
+
+  // ---- 部品 ----
+  function el(tag, props, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children);
+    return node;
+  }
+  function button(text, className, onClick) {
+    const b = el('button', { type: 'button', className, textContent: text });
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function isOverdue(todo) {
+    if (todo.done || !todo.due) return false;
+    const left = daysUntil(todo.due);
+    if (left !== 0) return left < 0;
+    return todo.time !== '' && new Date(todo.due + 'T' + todo.time) < new Date();
+  }
+
+  // 一覧の右側に出す期限の短い表示
+  function dueLabel(todo) {
+    const left = daysUntil(todo.due);
+    const day = left === 0 ? '今日' : left === 1 ? '明日' : formatDate(todo.due);
+    const text = day + (todo.time ? ' ' + todo.time : '');
+    const kind = todo.done ? '' : isOverdue(todo) ? 'overdue' : left === 0 ? 'today' : '';
+    return el('span', { className: 'due ' + kind, textContent: text });
+  }
+
+  // 着手中を先に、次に期限の早い順。期限なしは後ろ(新しく追加した順のまま)
+  const byDue = (a, b) =>
+    (a.due || '9999').localeCompare(b.due || '9999') ||
+    (a.time || '99').localeCompare(b.time || '99');
+  const byPriority = (a, b) => b.doing - a.doing || byDue(a, b);
+
+  function setDone(todo, done) {
+    const wasAllDone = todos.every((t) => t.done);
+    todo.done = done;
+    todo.doing = false;
+    commit();
+    if (done && !wasAllDone && todos.every((t) => t.done)) celebrate();
+  }
+
+  function startEdit(todo) {
+    editingId = todo.id;
+    render();
+    const field = document.querySelector('.editing input');
+    if (field) field.focus();
+  }
+
+  function createEditor(todo) {
+    const title = el('input', { className: 'field text-field', type: 'text', value: todo.title, maxLength: 200, ariaLabel: 'やること' });
+    const due = el('input', { className: 'field small', type: 'date', value: todo.due, ariaLabel: '期限の日付' });
+    const time = el('input', { className: 'field small', type: 'time', value: todo.time, ariaLabel: '期限の時刻' });
+    const doing = el('input', { type: 'checkbox', checked: todo.doing });
+    const doingLabel = el('label', { className: 'check-label' }, doing, '着手中');
+    doingLabel.hidden = todo.done;
+    const cancel = () => { editingId = null; render(); };
+    const form = el('form', {}, title, due, time, doingLabel,
+      el('button', { type: 'submit', className: 'btn primary', textContent: '保存' }),
+      button('取消', 'btn', cancel));
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const value = title.value.trim();
+      if (value) todo.title = value;
+      const newTime = time.value;
+      const newDue = due.value || (newTime ? todayKey() : '');
+      if (newDue !== todo.due || newTime !== todo.time) todo.notified = false;
+      todo.due = newDue;
+      todo.time = newTime;
+      todo.doing = !todo.done && doing.checked;
+      editingId = null;
+      commit();
+    });
+    form.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 日本語変換中は無視
+      if (e.key === 'Escape') cancel();
+    });
+
+    return el('li', { className: 'editing' }, form);
   }
 
   function createItem(todo) {
-    const li = el('li', { className: todo.done ? 'done' : '' });
+    if (editingId === todo.id) return createEditor(todo);
 
     const check = el('input', { type: 'checkbox', checked: todo.done });
     check.setAttribute('aria-label', '完了にする: ' + todo.title);
-    check.addEventListener('change', () => {
-      todo.done = check.checked;
-      commit();
-    });
+    check.addEventListener('change', () => setDone(todo, check.checked));
 
-    const title = el('span', { className: 'title', textContent: todo.title });
-    title.addEventListener('dblclick', () => startEdit(todo, title));
+    const title = button(todo.title, 'title', () => startEdit(todo));
+    title.title = '押すと編集';
 
-    const edit = el('button', { type: 'button', className: 'action', textContent: '編集' });
-    edit.addEventListener('click', () => startEdit(todo, title));
-
-    const del = el('button', { type: 'button', className: 'action delete', textContent: '削除' });
-    del.addEventListener('click', () => {
+    const del = button('×', 'delete', () => {
       todos = todos.filter((t) => t !== todo);
       commit();
     });
+    del.setAttribute('aria-label', '削除: ' + todo.title);
 
-    li.append(check, title, edit, del);
+    const li = el('li', { className: todo.done ? 'done' : '' }, check, title);
+    if (todo.doing) li.append(el('span', { className: 'doing', textContent: '着手中' }));
+    if (todo.due) li.append(dueLabel(todo));
+    li.append(del);
     return li;
   }
 
-  // Enterかフォーカスが外れたら確定、Escで取り消し
-  function startEdit(todo, title) {
-    if (!title.isConnected) return;
-    const field = el('input', { className: 'edit', type: 'text', value: todo.title, maxLength: 200 });
-    let finished = false;
-
-    const finish = (apply) => {
-      if (finished) return;
-      finished = true;
-      const value = field.value.trim();
-      if (apply && value) todo.title = value;
-      commit();
-    };
-
-    field.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.keyCode === 229) return; // 日本語変換中は無視
-      if (e.key === 'Enter') finish(true);
-      if (e.key === 'Escape') finish(false);
-    });
-    field.addEventListener('blur', () => finish(true));
-
-    title.replaceWith(field);
-    field.focus();
-  }
-
-  function render() {
+  // ---- 表示 ----
+  function renderList() {
     const visible = todos.filter((t) =>
-      filter === 'all' ? true : filter === 'done' ? t.done : !t.done
-    );
+      filter === 'all' ? true : filter === 'done' ? t.done : !t.done);
+    const open = visible.filter((t) => !t.done).sort(byPriority);
+    const groups = [
+      ['期限切れ', open.filter(isOverdue), 'overdue'],
+      ['今日まで', open.filter((t) => t.due && !isOverdue(t) && daysUntil(t.due) === 0)],
+      ['これから', open.filter((t) => t.due && !isOverdue(t) && daysUntil(t.due) > 0)],
+      ['期限なし', open.filter((t) => !t.due)],
+      ['完了', visible.filter((t) => t.done)],
+    ];
 
-    $('list').replaceChildren(...visible.map(createItem));
+    $('groups').replaceChildren(...groups
+      .filter(([, items]) => items.length)
+      .flatMap(([name, items, kind]) => [
+        el('h2', { className: kind || '', textContent: name + '（' + items.length + '）' }),
+        el('ul', {}, ...items.map(createItem)),
+      ]));
 
     $('empty').hidden = visible.length > 0;
     $('empty').textContent = todos.length === 0 ? 'まだ何もありません' : '該当するものはありません';
+  }
 
-    $('count').textContent = '残り ' + todos.filter((t) => !t.done).length + ' 件';
+  function renderCalendar() {
+    const year = shownMonth.getFullYear();
+    const month = shownMonth.getMonth();
+    $('month').textContent = year + '年' + (month + 1) + '月';
+
+    const cells = WEEK.map((w) => el('span', { textContent: w }));
+    for (let i = 0; i < new Date(year, month, 1).getDay(); i++) cells.push(el('div'));
+    const last = new Date(year, month + 1, 0).getDate();
+    for (let day = 1; day <= last; day++) {
+      const key = dateKey(new Date(year, month, day));
+      const count = todos.filter((t) => !t.done && t.due === key).length;
+      const cell = button('', 'day' + (key === todayKey() ? ' is-today' : ''), () => {
+        selectedDay = key;
+        editingId = null;
+        render();
+      });
+      cell.append(String(day), el('span', { className: 'dots', textContent: count > 3 ? '●' + count : '●'.repeat(count) }));
+      cell.setAttribute('aria-pressed', String(key === selectedDay));
+      cell.setAttribute('aria-label', formatDate(key) + ' 未完了' + count + '件');
+      cells.push(cell);
+    }
+    $('grid').replaceChildren(...cells);
+
+    const items = todos.filter((t) => t.due === selectedDay).sort(byDue);
+    $('dayLabel').textContent = formatDate(selectedDay) + ' の予定';
+    $('dayList').replaceChildren(...items.map(createItem));
+    $('dayEmpty').hidden = items.length > 0;
+  }
+
+  function render() {
+    const open = todos.filter((t) => !t.done).length;
+    $('summary').textContent = formatDate(todayKey()) + '　残り ' + open + ' 件 / 全 ' + todos.length + ' 件';
+    $('viewToggle').textContent = view === 'list' ? 'カレンダー' : '一覧に戻る';
+    $('listView').hidden = view !== 'list';
+    $('calendarView').hidden = view !== 'calendar';
+    // 隠れている方は空にして、編集欄が二重にできないようにする
+    if (view === 'list') { $('dayList').replaceChildren(); renderList(); }
+    else { $('groups').replaceChildren(); renderCalendar(); }
+
+    for (const b of $('filters').children) b.setAttribute('aria-pressed', String(b.dataset.filter === filter));
     $('clear').disabled = !todos.some((t) => t.done);
+    renderNotifyButton();
+  }
 
-    for (const button of $('filters').children) {
-      button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+  // 全部終わったときのお祝い
+  function celebrate() {
+    toast('全部完了！おつかれさま！');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const colors = ['#2563eb', '#ffd23f', '#5ec8e5', '#7cc47f', '#ff6b9a'];
+    for (let i = 0; i < 60; i++) {
+      const piece = el('i', { className: 'confetti' });
+      piece.style.left = Math.random() * 100 + 'vw';
+      piece.style.background = colors[i % colors.length];
+      piece.style.animationDuration = 1.6 + Math.random() * 1.4 + 's';
+      piece.style.animationDelay = Math.random() * 0.4 + 's';
+      document.body.append(piece);
+      setTimeout(() => piece.remove(), 3600);
     }
   }
 
+  // ---- 通知(アプリを開いている間) ----
+  const canNotify = () => 'Notification' in window;
+  const notifyOn = () => read(NOTIFY_KEY) === '1' && canNotify() && Notification.permission === 'granted';
+
+  function renderNotifyButton() {
+    $('notify').hidden = !canNotify();
+    $('notify').textContent = notifyOn() ? '通知：オン' : '通知：オフ';
+  }
+
+  function checkReminders() {
+    if (!notifyOn()) return;
+    let changed = false;
+    for (const t of todos) {
+      if (t.done || t.notified || !t.time) continue;
+      if (new Date(t.due + 'T' + t.time) > new Date()) continue;
+      t.notified = true;
+      changed = true;
+      toast('時間です：' + t.title);
+      try { new Notification('時間です', { body: t.title }); } catch { /* 画面内の表示のみ */ }
+    }
+    if (changed) write(STORAGE_KEY, JSON.stringify(todos));
+  }
+
+  $('notify').addEventListener('click', async () => {
+    if (notifyOn()) {
+      write(NOTIFY_KEY, '0');
+    } else if ((await Notification.requestPermission()) === 'granted') {
+      write(NOTIFY_KEY, '1');
+      toast('時刻を決めた予定を、アプリを開いている間お知らせします。');
+      checkReminders();
+    } else {
+      toast('通知が許可されていません。ブラウザの設定を確認してください。');
+    }
+    renderNotifyButton();
+  });
+
+  // ---- 操作 ----
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const title = $('input').value.trim();
-    if (!title) return;
-    todos.push({ title, done: false });
-    $('input').value = '';
+    if (!title) return $('input').focus();
+    const time = $('time').value;
+    const due = $('due').value || (time ? todayKey() : '');
+    todos.unshift(...normalize([{ title, due, time }]));
+    $('form').reset();
     if (filter === 'done') filter = 'all';
+    if (view === 'calendar' && due) {
+      selectedDay = due;
+      shownMonth = parseDate(due);
+    }
     commit();
   });
 
   $('filters').addEventListener('click', (e) => {
-    const button = e.target.closest('button');
-    if (!button) return;
-    filter = button.dataset.filter;
+    const b = e.target.closest('button');
+    if (!b) return;
+    filter = b.dataset.filter;
+    editingId = null;
     render();
+  });
+
+  $('viewToggle').addEventListener('click', () => {
+    view = view === 'list' ? 'calendar' : 'list';
+    editingId = null;
+    render();
+  });
+
+  function moveMonth(step) {
+    shownMonth = new Date(shownMonth.getFullYear(), shownMonth.getMonth() + step, 1);
+    selectedDay = dateKey(shownMonth);
+    editingId = null;
+    render();
+  }
+  $('prev').addEventListener('click', () => moveMonth(-1));
+  $('next').addEventListener('click', () => moveMonth(1));
+  $('thisMonth').addEventListener('click', () => {
+    selectedDay = todayKey();
+    shownMonth = parseDate(selectedDay);
+    render();
+  });
+  $('addOnDay').addEventListener('click', () => {
+    $('due').value = selectedDay;
+    $('input').focus();
+    $('form').scrollIntoView({ block: 'center' });
   });
 
   $('clear').addEventListener('click', () => {
@@ -253,7 +515,42 @@
     commit();
   });
 
+  $('export').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(todos, null, 2)], { type: 'application/json' });
+    const link = el('a', { href: URL.createObjectURL(blob), download: 'todo-' + todayKey() + '.json' });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+  $('import').addEventListener('click', () => $('file').click());
+  $('file').addEventListener('change', async () => {
+    const file = $('file').files[0];
+    $('file').value = '';
+    if (!file) return;
+    let items = [];
+    try { items = normalize(JSON.parse(await file.text())); } catch { /* 下で知らせる */ }
+    if (!items.length) return toast('読み込めるやることがありませんでした。');
+    if (!confirm('今の内容を、ファイルの' + items.length + '件に置き換えますか？')) return;
+    todos = items;
+    editingId = null;
+    commit();
+  });
+
+  // 別のタブで変更されたら取り込む
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY) return;
+    todos = load();
+    editingId = null;
+    render();
+  });
+
+  // 日付や期限の変化を反映する(編集中は画面を作り直さない)
+  setInterval(() => {
+    checkReminders();
+    if (editingId === null) render();
+  }, 30000);
+
   render();
+  checkReminders();
 </script>
 </body>
 </html>
