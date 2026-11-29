@@ -89,6 +89,7 @@
   .day.is-today { border-color: var(--accent); font-weight: 700; }
   .day[aria-pressed="true"] { background: var(--soft); }
   .dots { display: block; height: 12px; font-size: .55rem; color: var(--accent); }
+  .grid .red { color: var(--danger); }
 
   details { margin-top: 24px; color: var(--muted); font-size: .875rem; }
   summary { cursor: pointer; }
@@ -174,6 +175,60 @@
     const d = parseDate(key);
     return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEK[d.getDay()] + ')';
   };
+
+  // ---- 祝日(2022年以降の祝日法にもとづく計算) ----
+  // 法律の改正や臨時の移動があった場合は、ここを直す
+  const holidayCache = new Map();
+  function holidays(year) {
+    if (holidayCache.has(year)) return holidayCache.get(year);
+    const map = new Map();
+    holidayCache.set(year, map);
+    if (year < 2022 || year > 2099) return map;
+
+    const add = (month, day, name) => map.set(dateKey(new Date(year, month - 1, day)), name);
+    // その月の第n月曜日
+    const monday = (month, n) => 1 + ((8 - new Date(year, month - 1, 1).getDay()) % 7) + (n - 1) * 7;
+    // 春分・秋分は計算による値(正式な日付は前年2月に公表される)
+    const equinox = (base) => Math.floor(base + 0.242194 * (year - 1980)) - Math.floor((year - 1980) / 4);
+
+    add(1, 1, '元日');
+    add(1, monday(1, 2), '成人の日');
+    add(2, 11, '建国記念の日');
+    add(2, 23, '天皇誕生日');
+    add(3, equinox(20.8431), '春分の日');
+    add(4, 29, '昭和の日');
+    add(5, 3, '憲法記念日');
+    add(5, 4, 'みどりの日');
+    add(5, 5, 'こどもの日');
+    add(7, monday(7, 3), '海の日');
+    add(8, 11, '山の日');
+    add(9, monday(9, 3), '敬老の日');
+    add(9, equinox(23.2488), '秋分の日');
+    add(10, monday(10, 2), 'スポーツの日');
+    add(11, 3, '文化の日');
+    add(11, 23, '勤労感謝の日');
+
+    const national = [...map.keys()];
+    const shift = (key, n) => {
+      const d = parseDate(key);
+      d.setDate(d.getDate() + n);
+      return dateKey(d);
+    };
+    // 祝日が日曜なら、次の祝日でない日が振替休日
+    for (const key of national) {
+      if (parseDate(key).getDay() !== 0) continue;
+      let next = shift(key, 1);
+      while (map.has(next)) next = shift(next, 1);
+      map.set(next, '振替休日');
+    }
+    // 祝日と祝日にはさまれた日は休日
+    for (const key of national) {
+      const between = shift(key, 1);
+      if (!map.has(between) && national.includes(shift(key, 2))) map.set(between, '国民の休日');
+    }
+    return map;
+  }
+  const holidayName = (key) => holidays(Number(key.slice(0, 4))).get(key) || '';
 
   // ---- 保存 ----
   function read(key) {
@@ -357,26 +412,30 @@
     const month = shownMonth.getMonth();
     $('month').textContent = year + '年' + (month + 1) + '月';
 
-    const cells = WEEK.map((w) => el('span', { textContent: w }));
+    const cells = WEEK.map((w, i) => el('span', { textContent: w, className: i === 0 ? 'red' : '' }));
     for (let i = 0; i < new Date(year, month, 1).getDay(); i++) cells.push(el('div'));
     const last = new Date(year, month + 1, 0).getDate();
     for (let day = 1; day <= last; day++) {
       const key = dateKey(new Date(year, month, day));
       const count = todos.filter((t) => !t.done && t.due === key).length;
-      const cell = button('', 'day' + (key === todayKey() ? ' is-today' : ''), () => {
+      const holiday = holidayName(key);
+      const red = holiday !== '' || new Date(year, month, day).getDay() === 0;
+      const cell = button('', 'day' + (key === todayKey() ? ' is-today' : '') + (red ? ' red' : ''), () => {
         selectedDay = key;
         editingId = null;
         render();
       });
       cell.append(String(day), el('span', { className: 'dots', textContent: count > 3 ? '●' + count : '●'.repeat(count) }));
       cell.setAttribute('aria-pressed', String(key === selectedDay));
-      cell.setAttribute('aria-label', formatDate(key) + ' 未完了' + count + '件');
+      cell.setAttribute('aria-label', formatDate(key) + ' ' + holiday + ' 未完了' + count + '件');
+      cell.title = holiday;
       cells.push(cell);
     }
     $('grid').replaceChildren(...cells);
 
     const items = todos.filter((t) => t.due === selectedDay).sort(byDue);
-    $('dayLabel').textContent = formatDate(selectedDay) + ' の予定';
+    const selectedHoliday = holidayName(selectedDay);
+    $('dayLabel').textContent = formatDate(selectedDay) + (selectedHoliday ? ' ' + selectedHoliday : '') + ' の予定';
     $('dayList').replaceChildren(...items.map(createItem));
     $('dayEmpty').hidden = items.length > 0;
   }
