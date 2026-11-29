@@ -57,7 +57,6 @@
   .add, .editing form { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
   .field { min-width: 0; padding: 7px 10px; background: transparent; border: 1px solid var(--line); border-radius: 8px; }
   .text-field { flex: 1 1 60%; }
-  .small { flex: 1 1 130px; font-size: .875rem; color: var(--muted); }
 
   .filters { display: flex; gap: 2px; margin: 14px 0 2px; }
   .filters button { padding: 3px 12px; background: transparent; border: 0; border-radius: 999px; color: var(--muted); font-size: .875rem; }
@@ -89,7 +88,14 @@
   .day.is-today { border-color: var(--accent); font-weight: 700; }
   .day[aria-pressed="true"] { background: var(--soft); }
   .dots { display: block; height: 12px; font-size: .55rem; color: var(--accent); }
-  .grid .red, #dayLabel.red { color: var(--danger); }
+  .grid .red, #dayLabel.red, .date-button.red { color: var(--danger); }
+
+  .date-picker { flex: 1 1 100%; min-width: 0; }
+  .date-button { width: 100%; text-align: left; font-size: .875rem; color: var(--muted); }
+  .picker { margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+  .picker .cal-head { margin-top: 0; }
+  .picker .day { height: 34px; }
+  .picker-foot { display: flex; justify-content: space-between; margin-top: 8px; }
 
   details { margin-top: 24px; color: var(--muted); font-size: .875rem; }
   summary { cursor: pointer; }
@@ -117,7 +123,7 @@
   <form class="add" id="form">
     <input class="field text-field" id="input" type="text" placeholder="やることを入力" aria-label="やること" maxlength="200" autocomplete="off">
     <button type="submit" class="btn primary">追加</button>
-    <input class="field small" id="due" type="date" aria-label="期限の日付（なくてもOK）">
+    <div id="dueSlot"></div>
   </form>
 
   <section id="listView">
@@ -299,6 +305,90 @@
     return b;
   }
 
+  // ---- カレンダーの部品(予定のカレンダーと日付選びで共通) ----
+  const isRedDay = (key) => parseDate(key).getDay() === 0 || holidayName(key) !== '';
+
+  function monthCells(shown, createDay) {
+    const year = shown.getFullYear();
+    const month = shown.getMonth();
+    const cells = WEEK.map((w, i) => el('span', { textContent: w, className: i === 0 ? 'red' : '' }));
+    for (let i = 0; i < new Date(year, month, 1).getDay(); i++) cells.push(el('div'));
+    const last = new Date(year, month + 1, 0).getDate();
+    for (let day = 1; day <= last; day++) cells.push(createDay(dateKey(new Date(year, month, day))));
+    return cells;
+  }
+
+  function dayButton(key, selected, onClick) {
+    const classes = 'day' + (key === todayKey() ? ' is-today' : '') + (isRedDay(key) ? ' red' : '');
+    const b = button(String(parseDate(key).getDate()), classes, onClick);
+    b.title = holidayName(key);
+    b.setAttribute('aria-pressed', String(key === selected));
+    b.setAttribute('aria-label', formatDate(key) + ' ' + holidayName(key));
+    return b;
+  }
+
+  // 日付の入力欄。ブラウザ標準の部品は祝日に色を付けられないので、自分で作る
+  // 返す要素の value で、選んだ日付('2026-11-29' の形。未選択は '')を読み書きする
+  function datePicker(initial) {
+    let value = initial;
+    let shown;
+    const toggle = button('', 'field date-button', () => {
+      if (!panel.hidden) return close();
+      shown = parseDate(value || todayKey());
+      draw();
+      panel.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+    });
+    const panel = el('div', { className: 'picker', hidden: true });
+    const root = el('div', { className: 'date-picker' }, toggle, panel);
+
+    function close() {
+      panel.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+    }
+    function update() {
+      toggle.textContent = '📅 ' + (value ? formatDate(value) : '期限の日付（なくてもOK）');
+      toggle.classList.toggle('red', value !== '' && isRedDay(value));
+    }
+    function choose(key) {
+      root.value = key;
+      toggle.focus();
+    }
+    function move(step) {
+      shown = new Date(shown.getFullYear(), shown.getMonth() + step, 1);
+      draw();
+      panel.querySelector(step < 0 ? '.picker-prev' : '.picker-next').focus();
+    }
+    function draw() {
+      const prev = button('‹', 'btn picker-prev', () => move(-1));
+      const next = button('›', 'btn picker-next', () => move(1));
+      prev.setAttribute('aria-label', '前の月');
+      next.setAttribute('aria-label', '次の月');
+      panel.replaceChildren(
+        el('div', { className: 'cal-head' }, prev,
+          el('strong', { textContent: shown.getFullYear() + '年' + (shown.getMonth() + 1) + '月' }), next),
+        el('div', { className: 'grid' }, ...monthCells(shown, (key) => dayButton(key, value, () => choose(key)))),
+        el('div', { className: 'picker-foot' },
+          button('削除', 'btn', () => choose('')),
+          button('今日', 'btn', () => choose(todayKey()))));
+    }
+
+    panel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); // 編集欄ごと閉じないようにする
+      close();
+      toggle.focus();
+    });
+
+    Object.defineProperty(root, 'value', {
+      get: () => value,
+      set: (v) => { value = v; update(); close(); },
+    });
+    toggle.setAttribute('aria-expanded', 'false');
+    update();
+    return root;
+  }
+
   function isOverdue(todo) {
     return !todo.done && todo.due !== '' && daysUntil(todo.due) < 0;
   }
@@ -336,7 +426,7 @@
 
   function createEditor(todo) {
     const title = el('input', { className: 'field text-field', type: 'text', value: todo.title, maxLength: 200, ariaLabel: 'やること' });
-    const due = el('input', { className: 'field small', type: 'date', value: todo.due, ariaLabel: '期限の日付' });
+    const due = datePicker(todo.due);
     const doing = el('input', { type: 'checkbox', checked: todo.doing });
     const doingLabel = el('label', { className: 'check-label' }, doing, '着手中');
     doingLabel.hidden = todo.done;
@@ -414,31 +504,22 @@
     const month = shownMonth.getMonth();
     $('month').textContent = year + '年' + (month + 1) + '月';
 
-    const cells = WEEK.map((w, i) => el('span', { textContent: w, className: i === 0 ? 'red' : '' }));
-    for (let i = 0; i < new Date(year, month, 1).getDay(); i++) cells.push(el('div'));
-    const last = new Date(year, month + 1, 0).getDate();
-    for (let day = 1; day <= last; day++) {
-      const key = dateKey(new Date(year, month, day));
+    $('grid').replaceChildren(...monthCells(shownMonth, (key) => {
       const count = todos.filter((t) => !t.done && t.due === key).length;
-      const holiday = holidayName(key);
-      const red = holiday !== '' || new Date(year, month, day).getDay() === 0;
-      const cell = button('', 'day' + (key === todayKey() ? ' is-today' : '') + (red ? ' red' : ''), () => {
+      const cell = dayButton(key, selectedDay, () => {
         selectedDay = key;
         editingId = null;
         render();
       });
-      cell.append(String(day), el('span', { className: 'dots', textContent: count > 3 ? '●' + count : '●'.repeat(count) }));
-      cell.setAttribute('aria-pressed', String(key === selectedDay));
-      cell.setAttribute('aria-label', formatDate(key) + ' ' + holiday + ' 未完了' + count + '件');
-      cell.title = holiday;
-      cells.push(cell);
-    }
-    $('grid').replaceChildren(...cells);
+      cell.append(el('span', { className: 'dots', textContent: count > 3 ? '●' + count : '●'.repeat(count) }));
+      cell.setAttribute('aria-label', cell.getAttribute('aria-label') + ' 未完了' + count + '件');
+      return cell;
+    }));
 
     const items = todos.filter((t) => t.due === selectedDay).sort(byDue);
     const selectedHoliday = holidayName(selectedDay);
     $('dayLabel').textContent = formatDate(selectedDay) + (selectedHoliday ? ' ' + selectedHoliday : '') + ' の予定';
-    $('dayLabel').classList.toggle('red', selectedHoliday !== '' || parseDate(selectedDay).getDay() === 0);
+    $('dayLabel').classList.toggle('red', isRedDay(selectedDay));
     $('dayList').replaceChildren(...items.map(createItem));
     $('dayEmpty').hidden = items.length > 0;
   }
@@ -474,6 +555,10 @@
   }
 
   // ---- 操作 ----
+  const mainDue = datePicker('');
+  mainDue.id = 'due';
+  $('dueSlot').replaceWith(mainDue);
+
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const title = $('input').value.trim();
@@ -481,6 +566,7 @@
     const due = $('due').value;
     todos.unshift(...normalize([{ title, due }]));
     $('form').reset();
+    $('due').value = '';
     if (filter === 'done') filter = 'all';
     if (view === 'calendar' && due) {
       selectedDay = due;
