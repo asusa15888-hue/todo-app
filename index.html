@@ -49,7 +49,7 @@
 
   header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
   h1 { margin: 0; font-size: 1.35rem; }
-  .summary { flex: 1; color: var(--muted); font-size: .875rem; }
+  .summary { flex: 1; color: var(--muted); font-size: .875rem; white-space: pre-line; }
 
   .btn { padding: 5px 12px; background: transparent; border: 1px solid var(--line); border-radius: 8px; font-size: .875rem; }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -115,7 +115,6 @@
     <input class="field text-field" id="input" type="text" placeholder="やることを入力" aria-label="やること" maxlength="200" autocomplete="off">
     <button type="submit" class="btn primary">追加</button>
     <input class="field small" id="due" type="date" aria-label="期限の日付（なくてもOK）">
-    <input class="field small" id="time" type="time" aria-label="期限の時刻（なくてもOK）">
   </form>
 
   <section id="listView">
@@ -146,12 +145,11 @@
     <summary>メニュー</summary>
     <div class="menu">
       <button type="button" class="btn" id="clear">完了したものを削除</button>
-      <button type="button" class="btn" id="notify"></button>
       <button type="button" class="btn" id="export">書き出す</button>
       <button type="button" class="btn" id="import">読み込む</button>
       <input type="file" id="file" accept=".json,application/json" hidden>
     </div>
-    <p>通知はアプリを開いている間だけ届きます。データはこのブラウザに保存されます。</p>
+    <p>データはこのブラウザに保存されます。</p>
   </details>
 </main>
 
@@ -159,7 +157,6 @@
 
 <script>
   const STORAGE_KEY = 'todo-app.items';
-  const NOTIFY_KEY = 'todo-app.notify';
   const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
   const $ = (id) => document.getElementById(id);
 
@@ -174,7 +171,7 @@
   const daysUntil = (key) => Math.round((parseDate(key) - parseDate(todayKey())) / 86400000);
   const formatDate = (key) => {
     const d = parseDate(key);
-    return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEK[d.getDay()] + ')';
+    return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEK[d.getDay()] + ')';
   };
 
   // ---- 保存 ----
@@ -200,8 +197,6 @@
           done: t.done === true,
           doing: t.doing === true && t.done !== true,
           due,
-          time: due && /^\d{2}:\d{2}$/.test(t.time) ? t.time : '',
-          notified: t.notified === true,
         };
       });
   }
@@ -247,25 +242,17 @@
   }
 
   function isOverdue(todo) {
-    if (todo.done || !todo.due) return false;
-    const left = daysUntil(todo.due);
-    if (left !== 0) return left < 0;
-    return todo.time !== '' && new Date(todo.due + 'T' + todo.time) < new Date();
+    return !todo.done && todo.due !== '' && daysUntil(todo.due) < 0;
   }
 
   // 一覧の右側に出す期限の短い表示
   function dueLabel(todo) {
-    const left = daysUntil(todo.due);
-    const day = left === 0 ? '今日' : left === 1 ? '明日' : formatDate(todo.due);
-    const text = day + (todo.time ? ' ' + todo.time : '');
-    const kind = todo.done ? '' : isOverdue(todo) ? 'overdue' : left === 0 ? 'today' : '';
-    return el('span', { className: 'due ' + kind, textContent: text });
+    const kind = todo.done ? '' : isOverdue(todo) ? 'overdue' : daysUntil(todo.due) === 0 ? 'today' : '';
+    return el('span', { className: 'due ' + kind, textContent: formatDate(todo.due) });
   }
 
   // 着手中を先に、次に期限の早い順。期限なしは後ろ(新しく追加した順のまま)
-  const byDue = (a, b) =>
-    (a.due || '9999').localeCompare(b.due || '9999') ||
-    (a.time || '99').localeCompare(b.time || '99');
+  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
   const byPriority = (a, b) => b.doing - a.doing || byDue(a, b);
 
   function setDone(todo, done) {
@@ -286,12 +273,11 @@
   function createEditor(todo) {
     const title = el('input', { className: 'field text-field', type: 'text', value: todo.title, maxLength: 200, ariaLabel: 'やること' });
     const due = el('input', { className: 'field small', type: 'date', value: todo.due, ariaLabel: '期限の日付' });
-    const time = el('input', { className: 'field small', type: 'time', value: todo.time, ariaLabel: '期限の時刻' });
     const doing = el('input', { type: 'checkbox', checked: todo.doing });
     const doingLabel = el('label', { className: 'check-label' }, doing, '着手中');
     doingLabel.hidden = todo.done;
     const cancel = () => { editingId = null; render(); };
-    const form = el('form', {}, title, due, time, doingLabel,
+    const form = el('form', {}, title, due, doingLabel,
       el('button', { type: 'submit', className: 'btn primary', textContent: '保存' }),
       button('取消', 'btn', cancel));
 
@@ -299,11 +285,7 @@
       e.preventDefault();
       const value = title.value.trim();
       if (value) todo.title = value;
-      const newTime = time.value;
-      const newDue = due.value || (newTime ? todayKey() : '');
-      if (newDue !== todo.due || newTime !== todo.time) todo.notified = false;
-      todo.due = newDue;
-      todo.time = newTime;
+      todo.due = due.value;
       todo.doing = !todo.done && doing.checked;
       editingId = null;
       commit();
@@ -394,7 +376,7 @@
 
   function render() {
     const open = todos.filter((t) => !t.done).length;
-    $('summary').textContent = formatDate(todayKey()) + '　残り ' + open + ' 件 / 全 ' + todos.length + ' 件';
+    $('summary').textContent = formatDate(todayKey()) + '\n残り ' + open + ' 件 / 全 ' + todos.length + ' 件';
     $('viewToggle').textContent = view === 'list' ? 'カレンダー' : '一覧に戻る';
     $('listView').hidden = view !== 'list';
     $('calendarView').hidden = view !== 'calendar';
@@ -404,7 +386,6 @@
 
     for (const b of $('filters').children) b.setAttribute('aria-pressed', String(b.dataset.filter === filter));
     $('clear').disabled = !todos.some((t) => t.done);
-    renderNotifyButton();
   }
 
   // 全部終わったときのお祝い
@@ -423,50 +404,13 @@
     }
   }
 
-  // ---- 通知(アプリを開いている間) ----
-  const canNotify = () => 'Notification' in window;
-  const notifyOn = () => read(NOTIFY_KEY) === '1' && canNotify() && Notification.permission === 'granted';
-
-  function renderNotifyButton() {
-    $('notify').hidden = !canNotify();
-    $('notify').textContent = notifyOn() ? '通知：オン' : '通知：オフ';
-  }
-
-  function checkReminders() {
-    if (!notifyOn()) return;
-    let changed = false;
-    for (const t of todos) {
-      if (t.done || t.notified || !t.time) continue;
-      if (new Date(t.due + 'T' + t.time) > new Date()) continue;
-      t.notified = true;
-      changed = true;
-      toast('時間です：' + t.title);
-      try { new Notification('時間です', { body: t.title }); } catch { /* 画面内の表示のみ */ }
-    }
-    if (changed) write(STORAGE_KEY, JSON.stringify(todos));
-  }
-
-  $('notify').addEventListener('click', async () => {
-    if (notifyOn()) {
-      write(NOTIFY_KEY, '0');
-    } else if ((await Notification.requestPermission()) === 'granted') {
-      write(NOTIFY_KEY, '1');
-      toast('時刻を決めた予定を、アプリを開いている間お知らせします。');
-      checkReminders();
-    } else {
-      toast('通知が許可されていません。ブラウザの設定を確認してください。');
-    }
-    renderNotifyButton();
-  });
-
   // ---- 操作 ----
   $('form').addEventListener('submit', (e) => {
     e.preventDefault();
     const title = $('input').value.trim();
     if (!title) return $('input').focus();
-    const time = $('time').value;
-    const due = $('due').value || (time ? todayKey() : '');
-    todos.unshift(...normalize([{ title, due, time }]));
+    const due = $('due').value;
+    todos.unshift(...normalize([{ title, due }]));
     $('form').reset();
     if (filter === 'done') filter = 'all';
     if (view === 'calendar' && due) {
@@ -543,14 +487,12 @@
     render();
   });
 
-  // 日付や期限の変化を反映する(編集中は画面を作り直さない)
+  // 日付の変化を反映する(編集中は画面を作り直さない)
   setInterval(() => {
-    checkReminders();
     if (editingId === null) render();
   }, 30000);
 
   render();
-  checkReminders();
 </script>
 </body>
 </html>
