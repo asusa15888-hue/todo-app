@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ToDoリスト</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --text: #1f2328;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #2563eb;
+    --danger: #dc2626;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181d;
+      --card: #20232a;
+      --text: #e8eaed;
+      --muted: #9aa0a8;
+      --line: #343841;
+      --accent: #60a5fa;
+      --danger: #f87171;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px 16px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+  }
+  main {
+    max-width: 520px;
+    margin: 0 auto;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  h1 { margin: 0 0 16px; font-size: 1.5rem; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: .4; }
+
+  .add { display: flex; gap: 8px; }
+  .add input, .edit {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 12px;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .add button {
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--card);
+    font-weight: 600;
+  }
+
+  .filters { display: flex; gap: 4px; margin: 16px 0 8px; }
+  .filters button {
+    padding: 4px 12px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    color: var(--muted);
+  }
+  .filters button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  li input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+  .title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li.done .title { color: var(--muted); text-decoration: line-through; }
+  .action { flex: none; background: transparent; border: 0; padding: 4px 6px; color: var(--muted); }
+  .action:hover { color: var(--accent); }
+  .action.delete:hover { color: var(--danger); }
+
+  .empty { text-align: center; color: var(--muted); padding: 24px 0; }
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: .875rem;
+  }
+  footer button { background: transparent; border: 0; color: var(--muted); }
+  footer button:not(:disabled):hover { color: var(--danger); }
+</style>
+</head>
+<body>
+<main>
+  <h1>ToDoリスト</h1>
+
+  <form class="add" id="form">
+    <input id="input" type="text" placeholder="やることを入力" aria-label="やること" maxlength="200" autocomplete="off">
+    <button type="submit">追加</button>
+  </form>
+
+  <div class="filters" id="filters">
+    <button type="button" data-filter="all" aria-pressed="true">すべて</button>
+    <button type="button" data-filter="active" aria-pressed="false">未完了</button>
+    <button type="button" data-filter="done" aria-pressed="false">完了</button>
+  </div>
+
+  <ul id="list"></ul>
+  <p class="empty" id="empty"></p>
+
+  <footer>
+    <span id="count"></span>
+    <button type="button" id="clear">完了したものを削除</button>
+  </footer>
+</main>
+
+<script>
+  const STORAGE_KEY = 'todo-app.items';
+  const $ = (id) => document.getElementById(id);
+
+  let todos = load();
+  let filter = 'all';
+
+  function load() {
+    try {
+      const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+    } catch {
+      alert('保存できませんでした。ブラウザの設定を確認してください。');
+    }
+  }
+
+  function commit() {
+    save();
+    render();
+  }
+
+  function el(tag, props) {
+    return Object.assign(document.createElement(tag), props);
+  }
+
+  function createItem(todo) {
+    const li = el('li', { className: todo.done ? 'done' : '' });
+
+    const check = el('input', { type: 'checkbox', checked: todo.done });
+    check.setAttribute('aria-label', '完了にする: ' + todo.title);
+    check.addEventListener('change', () => {
+      todo.done = check.checked;
+      commit();
+    });
+
+    const title = el('span', { className: 'title', textContent: todo.title });
+    title.addEventListener('dblclick', () => startEdit(todo, title));
+
+    const edit = el('button', { type: 'button', className: 'action', textContent: '編集' });
+    edit.addEventListener('click', () => startEdit(todo, title));
+
+    const del = el('button', { type: 'button', className: 'action delete', textContent: '削除' });
+    del.addEventListener('click', () => {
+      todos = todos.filter((t) => t !== todo);
+      commit();
+    });
+
+    li.append(check, title, edit, del);
+    return li;
+  }
+
+  // Enterかフォーカスが外れたら確定、Escで取り消し
+  function startEdit(todo, title) {
+    if (!title.isConnected) return;
+    const field = el('input', { className: 'edit', type: 'text', value: todo.title, maxLength: 200 });
+    let finished = false;
+
+    const finish = (apply) => {
+      if (finished) return;
+      finished = true;
+      const value = field.value.trim();
+      if (apply && value) todo.title = value;
+      commit();
+    };
+
+    field.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 日本語変換中は無視
+      if (e.key === 'Enter') finish(true);
+      if (e.key === 'Escape') finish(false);
+    });
+    field.addEventListener('blur', () => finish(true));
+
+    title.replaceWith(field);
+    field.focus();
+  }
+
+  function render() {
+    const visible = todos.filter((t) =>
+      filter === 'all' ? true : filter === 'done' ? t.done : !t.done
+    );
+
+    $('list').replaceChildren(...visible.map(createItem));
+
+    $('empty').hidden = visible.length > 0;
+    $('empty').textContent = todos.length === 0 ? 'まだ何もありません' : '該当するものはありません';
+
+    $('count').textContent = '残り ' + todos.filter((t) => !t.done).length + ' 件';
+    $('clear').disabled = !todos.some((t) => t.done);
+
+    for (const button of $('filters').children) {
+      button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
+    }
+  }
+
+  $('form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const title = $('input').value.trim();
+    if (!title) return;
+    todos.push({ title, done: false });
+    $('input').value = '';
+    if (filter === 'done') filter = 'all';
+    commit();
+  });
+
+  $('filters').addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    filter = button.dataset.filter;
+    render();
+  });
+
+  $('clear').addEventListener('click', () => {
+    if (!confirm('完了したものをすべて削除しますか？')) return;
+    todos = todos.filter((t) => !t.done);
+    commit();
+  });
+
+  render();
+</script>
+</body>
+</html>
