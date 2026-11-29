@@ -89,7 +89,7 @@
   .day.is-today { border-color: var(--accent); font-weight: 700; }
   .day[aria-pressed="true"] { background: var(--soft); }
   .dots { display: block; height: 12px; font-size: .55rem; color: var(--accent); }
-  .grid .red { color: var(--danger); }
+  .grid .red, #dayLabel.red { color: var(--danger); }
 
   details { margin-top: 24px; color: var(--muted); font-size: .875rem; }
   summary { cursor: pointer; }
@@ -438,6 +438,7 @@
     const items = todos.filter((t) => t.due === selectedDay).sort(byDue);
     const selectedHoliday = holidayName(selectedDay);
     $('dayLabel').textContent = formatDate(selectedDay) + (selectedHoliday ? ' ' + selectedHoliday : '') + ' の予定';
+    $('dayLabel').classList.toggle('red', selectedHoliday !== '' || parseDate(selectedDay).getDay() === 0);
     $('dayList').replaceChildren(...items.map(createItem));
     $('dayEmpty').hidden = items.length > 0;
   }
